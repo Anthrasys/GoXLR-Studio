@@ -9,10 +9,6 @@ import {
   FolderKanban,
   Settings,
   Save,
-  Wifi,
-  WifiOff,
-  Loader2,
-  Volume2,
 } from 'lucide-react';
 import { goxlrClient, type ConnectionState } from './api/goxlrClient';
 import type { DaemonStatus } from './types/goxlr';
@@ -30,7 +26,7 @@ const NAV_ITEMS: Array<{ id: TabId; label: string; icon: typeof Mic; badge?: str
   { id: 'mic', label: 'Micro & EQ', icon: Mic, badge: 'SM7B' },
   { id: 'mixer', label: 'Mixer & Faders', icon: SlidersHorizontal },
   { id: 'routing', label: 'Routing', icon: Grid2x2 },
-  { id: 'effects', label: 'Effets (FX)', icon: Sparkles },
+  { id: 'effects', label: 'Effets FX', icon: Sparkles },
   { id: 'sampler', label: 'Sampler', icon: Disc3 },
   { id: 'lighting', label: 'Éclairage RGB', icon: Palette },
   { id: 'profiles', label: 'Profils', icon: FolderKanban },
@@ -78,7 +74,7 @@ export function App() {
     setToast(msg);
     window.setTimeout(() => {
       setToast((cur) => (cur === msg ? null : cur));
-    }, 3000);
+    }, 2800);
   };
 
   const mixer = status && selectedSerial ? status.mixers[selectedSerial] : null;
@@ -94,22 +90,22 @@ export function App() {
   };
 
   const micDb = micLevel > 0.0001 ? Math.max(-60, Math.min(0, 20 * Math.log10(micLevel))) : -60;
-  const headerMeterPct = Math.max(0, Math.min(100, ((micDb + 60) / 60) * 100));
+  const meterRatio = Math.max(0, Math.min(1, (micDb + 60) / 60));
 
   return (
     <div className="studio-shell">
-      {/* Persistent Top Studio Bar */}
+      {/* Slim Top Console Bar */}
       <header className="studio-header">
         <div className="brand-group">
           <div className="brand-logo" aria-hidden="true">
-            <SlidersHorizontal size={18} />
+            <SlidersHorizontal size={15} />
           </div>
           <div>
             <div className="brand-title">GoXLR Studio</div>
             <div className="brand-sub">
-              <span>{mixer ? `GoXLR ${mixer.hardware.device_type}` : 'En attente de GoXLR'}</span>
-              <span>•</span>
-              <span style={{ color: 'var(--accent-amber)', fontWeight: 600 }}>Shure SM7B Edition</span>
+              <span>{mixer ? `GoXLR ${mixer.hardware.device_type}` : 'Hors ligne'}</span>
+              <span>·</span>
+              <span style={{ color: 'var(--accent-copper)' }}>Shure SM7B</span>
             </div>
           </div>
         </div>
@@ -117,7 +113,7 @@ export function App() {
         <div className="header-controls">
           {serials.length > 1 && (
             <div className="profile-pill">
-              <label htmlFor="device-select">Appareil</label>
+              <label htmlFor="device-select">Unit</label>
               <select
                 id="device-select"
                 value={selectedSerial}
@@ -147,8 +143,7 @@ export function App() {
                 </select>
                 <button
                   type="button"
-                  className="btn btn-sm"
-                  style={{ padding: '3px 6px' }}
+                  className="icon-btn"
                   title="Sauvegarder le profil"
                   onClick={() => send({ SaveProfile: [] }).then(() => showToast('Profil sauvegardé'))}
                 >
@@ -169,8 +164,7 @@ export function App() {
                 </select>
                 <button
                   type="button"
-                  className="btn btn-sm"
-                  style={{ padding: '3px 6px' }}
+                  className="icon-btn"
                   title="Sauvegarder le profil micro"
                   onClick={() => send({ SaveMicProfile: [] }).then(() => showToast('Profil micro sauvegardé'))}
                 >
@@ -178,28 +172,27 @@ export function App() {
                 </button>
               </div>
 
+              {/* 12-segment Hardware LED VU Meter */}
               <div className="header-meter" title="Niveau Micro SM7B en temps réel">
-                <Volume2 size={14} color="var(--accent-cyan)" aria-hidden="true" />
-                <div className="meter-bar-track">
-                  <div className="meter-bar-fill" style={{ width: `${headerMeterPct}%` }} />
+                <div className="led-strip" aria-hidden="true">
+                  {Array.from({ length: 12 }, (_, idx) => {
+                    const segNorm = (idx + 1) / 12;
+                    const on = meterRatio >= segNorm;
+                    const cls = !on ? '' : segNorm > 0.85 ? 'on-red' : segNorm > 0.66 ? 'on-amber' : 'on-green';
+                    return <span key={idx} className={`led-seg ${cls}`} />;
+                  })}
                 </div>
-                <span className="tabular" style={{ fontSize: 11, width: 44, textAlign: 'right' }}>
-                  {micDb <= -59 ? '-∞' : `${Math.round(micDb)}dB`}
+                <span className="tabular" style={{ fontSize: 11, color: 'var(--text-secondary)', width: 34, textAlign: 'right' }}>
+                  {micDb <= -59 ? '-∞' : `${Math.round(micDb)}`}
                 </span>
               </div>
             </>
           )}
 
           <div className={`status-badge ${conn}`}>
-            {conn === 'connected' && <Wifi size={13} aria-hidden="true" />}
-            {conn === 'connecting' && <Loader2 size={13} aria-hidden="true" />}
-            {conn === 'disconnected' && <WifiOff size={13} aria-hidden="true" />}
+            <span className="status-dot" aria-hidden="true" />
             <span>
-              {conn === 'connected'
-                ? 'Connecté'
-                : conn === 'connecting'
-                  ? 'Connexion...'
-                  : 'Déconnecté'}
+              {conn === 'connected' ? 'Connecté' : conn === 'connecting' ? 'Connexion...' : 'Hors ligne'}
             </span>
           </div>
         </div>
@@ -207,66 +200,58 @@ export function App() {
 
       {/* Left Sidebar Navigation */}
       <aside className="studio-sidebar">
-        <nav className="nav-list" aria-label="Navigation principale">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`nav-item ${tab === item.id ? 'active' : ''}`}
-                aria-current={tab === item.id ? 'page' : undefined}
-                onClick={() => setTab(item.id)}
-              >
-                <Icon size={17} aria-hidden="true" />
-                <span>{item.label}</span>
-                {item.badge && <span className="nav-badge">{item.badge}</span>}
-              </button>
-            );
-          })}
-        </nav>
+        <div>
+          <div className="nav-section-label">Console</div>
+          <nav className="nav-list" aria-label="Navigation principale">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`nav-item ${tab === item.id ? 'active' : ''}`}
+                  aria-current={tab === item.id ? 'page' : undefined}
+                  onClick={() => setTab(item.id)}
+                >
+                  <Icon size={15} aria-hidden="true" />
+                  <span>{item.label}</span>
+                  {item.badge && <span className="nav-badge">{item.badge}</span>}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
 
         <div className="sidebar-footer">
-          <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginBottom: 4 }}>
-            Shure SM7B Direct
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>Shure SM7B</span>
+            <span className="tabular" style={{ color: 'var(--accent-copper)', fontWeight: 700 }}>
+              {mixer ? `${mixer.mic_status.mic_gains[mixer.mic_status.mic_type]} dB` : '—'}
+            </span>
           </div>
-          <div>
-            Gain recommandé : <strong className="tabular">55–60 dB</strong>
+          <div style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+            Direct XLR · F0 ~104 Hz
           </div>
-          {mixer && (
-            <div style={{ marginTop: 4 }}>
-              Gain actuel :{' '}
-              <strong className="tabular" style={{ color: 'var(--accent-cyan)' }}>
-                {mixer.mic_status.mic_gains[mixer.mic_status.mic_type]} dB
-              </strong>{' '}
-              ({mixer.mic_status.mic_type})
-            </div>
-          )}
         </div>
       </aside>
 
       {/* Main Workspace */}
       <main className="studio-main">
         {!status || !mixer ? (
-          <div className="card" style={{ maxWidth: 620, margin: '48px auto', textAlign: 'center', padding: 32 }}>
-            <h1 className="page-title" style={{ marginBottom: 10 }}>
-              {conn === 'connected'
-                ? 'Aucune GoXLR détectée sur USB'
-                : 'Connexion au daemon GoXLR Studio...'}
+          <div className="card" style={{ maxWidth: 520, margin: '64px auto', textAlign: 'center', padding: 28 }}>
+            <h1 className="page-title" style={{ marginBottom: 8 }}>
+              {conn === 'connected' ? 'Aucune GoXLR détectée sur USB' : 'Connexion au daemon GoXLR...'}
             </h1>
-            <p className="page-subtitle" style={{ marginBottom: 18 }}>
-              {connError ||
-                'Vérifie que ta GoXLR est branchée en USB et que l’ancienne application officielle TC-Helicon GoXLR est fermée (les deux ne peuvent pas contrôler l’USB en même temps).'}
+            <p className="page-subtitle" style={{ marginBottom: 16 }}>
+              {connError || 'Vérifie que ta GoXLR est branchée et que l’ancienne app officielle TC-Helicon est fermée.'}
             </p>
             <button type="button" className="btn btn-primary" onClick={() => goxlrClient.connect()}>
-              Réessayer la connexion
+              Reconnecter
             </button>
           </div>
         ) : (
           <>
-            {tab === 'mic' && (
-              <MicStudioPage mixer={mixer} micLevel={micLevel} send={send} onToast={showToast} />
-            )}
+            {tab === 'mic' && <MicStudioPage mixer={mixer} micLevel={micLevel} send={send} onToast={showToast} />}
             {tab === 'mixer' && <MixerPage mixer={mixer} send={send} />}
             {tab === 'routing' && <RoutingPage mixer={mixer} send={send} />}
             {tab === 'effects' && (
@@ -303,16 +288,16 @@ export function App() {
             aria-live="polite"
             style={{
               position: 'fixed',
-              right: 22,
-              bottom: 22,
-              padding: '10px 16px',
-              borderRadius: 10,
-              background: 'var(--bg-elevated)',
-              border: '1px solid var(--accent-cyan)',
+              right: 20,
+              bottom: 20,
+              padding: '8px 14px',
+              borderRadius: 8,
+              background: 'var(--bg-raised)',
+              border: '1px solid var(--accent-copper)',
               color: 'var(--text-primary)',
-              fontWeight: 600,
-              fontSize: 13,
-              boxShadow: '0 10px 30px rgba(0,0,0,0.55)',
+              fontWeight: 500,
+              fontSize: 12.5,
+              boxShadow: '0 10px 28px rgba(0,0,0,0.6)',
               zIndex: 100,
             }}
           >

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Sliders, RotateCcw, Eye, EyeOff, ArrowLeftRight, Sparkles } from 'lucide-react';
+import { Sliders, RotateCcw, Eye, EyeOff, ArrowLeftRight } from 'lucide-react';
 import { EQ_BANDS, type EqFrequency, type MicSettings } from '../types/goxlr';
 import { StudioSlider } from './StudioSlider';
 
@@ -10,12 +10,12 @@ interface ProEqualizerProps {
   onBatchEq: (gains: Record<EqFrequency, number>) => void;
 }
 
-const SVG_W = 920;
-const SVG_H = 250;
-const PAD_L = 42;
-const PAD_R = 20;
-const PAD_T = 22;
-const PAD_B = 30;
+const SVG_W = 960;
+const SVG_H = 268;
+const PAD_L = 40;
+const PAD_R = 18;
+const PAD_T = 20;
+const PAD_B = 28;
 const PLOT_W = SVG_W - PAD_L - PAD_R;
 const PLOT_H = SVG_H - PAD_T - PAD_B;
 const MIN_HZ = 20;
@@ -23,7 +23,6 @@ const MAX_HZ = 20000;
 const LOG_MIN = Math.log10(MIN_HZ);
 const LOG_MAX = Math.log10(MAX_HZ);
 
-// GoXLR Full valid frequency ranges per band (from GoXLR hardware spec)
 const BAND_FREQ_RANGES: Record<EqFrequency, { min: number; max: number; step: number }> = {
   Equalizer31Hz: { min: 30, max: 300, step: 0.5 },
   Equalizer63Hz: { min: 30, max: 300, step: 0.5 },
@@ -37,51 +36,12 @@ const BAND_FREQ_RANGES: Record<EqFrequency, { min: number; max: number; step: nu
   Equalizer16KHz: { min: 2000, max: 18000, step: 100 },
 };
 
-const SM7B_EQ_CURVES: Array<{ id: string; label: string; gains: Record<EqFrequency, number> }> = [
-  {
-    id: 'de-mud',
-    label: 'SM7B De-Mud Pro',
-    gains: {
-      Equalizer31Hz: -6, Equalizer63Hz: -3, Equalizer125Hz: 1, Equalizer250Hz: -4,
-      Equalizer500Hz: -1, Equalizer1KHz: 0, Equalizer2KHz: 2, Equalizer4KHz: 3,
-      Equalizer8KHz: 2, Equalizer16KHz: 1,
-    },
-  },
-  {
-    id: 'radio-punch',
-    label: 'Radio Punch',
-    gains: {
-      Equalizer31Hz: -5, Equalizer63Hz: 1, Equalizer125Hz: 3, Equalizer250Hz: -3,
-      Equalizer500Hz: -2, Equalizer1KHz: 1, Equalizer2KHz: 3, Equalizer4KHz: 4,
-      Equalizer8KHz: 2, Equalizer16KHz: 2,
-    },
-  },
-  {
-    id: 'discord-crisp',
-    label: 'Clarté Discord',
-    gains: {
-      Equalizer31Hz: -9, Equalizer63Hz: -6, Equalizer125Hz: -2, Equalizer250Hz: -4,
-      Equalizer500Hz: -1, Equalizer1KHz: 1, Equalizer2KHz: 3, Equalizer4KHz: 4,
-      Equalizer8KHz: 2, Equalizer16KHz: 0,
-    },
-  },
-  {
-    id: 'silk-air',
-    label: 'Voix Douce & Air',
-    gains: {
-      Equalizer31Hz: -4, Equalizer63Hz: -1, Equalizer125Hz: 1, Equalizer250Hz: -2,
-      Equalizer500Hz: 0, Equalizer1KHz: 0, Equalizer2KHz: 1, Equalizer4KHz: 2,
-      Equalizer8KHz: 3, Equalizer16KHz: 3,
-    },
-  },
-];
-
 const SM7B_ZONES = [
-  { label: 'Rumble / Bras', from: 20, to: 80, color: 'rgba(244, 63, 94, 0.08)' },
-  { label: 'Proximité', from: 80, to: 180, color: 'rgba(245, 158, 11, 0.07)' },
-  { label: 'Mud SM7B', from: 180, to: 400, color: 'rgba(168, 85, 247, 0.08)' },
-  { label: 'Présence SM7B', from: 1800, to: 5200, color: 'rgba(34, 211, 238, 0.09)' },
-  { label: 'Air', from: 8000, to: 19000, color: 'rgba(16, 185, 129, 0.07)' },
+  { label: 'SUB', from: 20, to: 80, color: 'rgba(244, 63, 94, 0.045)' },
+  { label: 'PROXIMITÉ', from: 80, to: 180, color: 'rgba(232, 148, 76, 0.045)' },
+  { label: 'MUD SM7B', from: 180, to: 420, color: 'rgba(167, 139, 250, 0.05)' },
+  { label: 'PRÉSENCE', from: 1800, to: 5200, color: 'rgba(96, 165, 250, 0.05)' },
+  { label: 'AIR', from: 8000, to: 19000, color: 'rgba(52, 211, 153, 0.04)' },
 ];
 
 function hzToX(hz: number): number {
@@ -113,24 +73,24 @@ export function ProEqualizer({ mic, onSetGain, onSetFreq, onBatchEq }: ProEquali
   const [bypassed, setBypassed] = useState(false);
   const [savedBeforeBypass, setSavedBeforeBypass] = useState<Record<EqFrequency, number> | null>(null);
 
-  // A/B comparator slots
   const [slotA, setSlotA] = useState<Record<EqFrequency, number> | null>(null);
   const [slotB, setSlotB] = useState<Record<EqFrequency, number> | null>(null);
   const [activeSlot, setActiveSlot] = useState<'A' | 'B'>('A');
 
-  const bands = useMemo(() => {
-    return EQ_BANDS.map((b) => ({
-      ...b,
-      gain: mic.equaliser.gain[b.key] ?? 0,
-      freq: mic.equaliser.frequency[b.key] ?? b.hz,
-    }));
-  }, [mic.equaliser]);
+  const bands = useMemo(
+    () =>
+      EQ_BANDS.map((b) => ({
+        ...b,
+        gain: mic.equaliser.gain[b.key] ?? 0,
+        freq: mic.equaliser.frequency[b.key] ?? b.hz,
+      })),
+    [mic.equaliser]
+  );
 
-  // Compute smooth composite parametric EQ response curve in log-frequency space
   const { linePath, areaPath } = useMemo(() => {
-    const samples = 180;
+    const samples = 200;
     const pts: Array<{ x: number; y: number }> = [];
-    const bandwidthOctaves = 0.27; // realistic Q for 10-band graphic/parametric bell
+    const bwOctaves = 0.28;
 
     for (let i = 0; i <= samples; i++) {
       const logF = LOG_MIN + (i / samples) * (LOG_MAX - LOG_MIN);
@@ -139,7 +99,7 @@ export function ProEqualizer({ mic, onSetGain, onSetFreq, onBatchEq }: ProEquali
       for (const b of bands) {
         if (b.gain === 0) continue;
         const dist = Math.log2(f / Math.max(20, b.freq));
-        totalDb += b.gain * Math.exp(-(dist * dist) / (2 * bandwidthOctaves * bandwidthOctaves));
+        totalDb += b.gain * Math.exp(-(dist * dist) / (2 * bwOctaves * bwOctaves));
       }
       const clampedDb = Math.max(-9, Math.min(9, totalDb));
       pts.push({ x: hzToX(f), y: dbToY(clampedDb) });
@@ -158,11 +118,9 @@ export function ProEqualizer({ mic, onSetGain, onSetFreq, onBatchEq }: ProEquali
       const sx = ((e.clientX - rect.left) / rect.width) * SVG_W;
       const sy = ((e.clientY - rect.top) / rect.height) * SVG_H;
       const nextGain = yToDb(sy);
-      const currentGain = mic.equaliser.gain[draggingBand] ?? 0;
-      if (nextGain !== currentGain) {
+      if (nextGain !== (mic.equaliser.gain[draggingBand] ?? 0)) {
         onSetGain(draggingBand, nextGain);
       }
-
       if (fineTune || e.shiftKey) {
         const range = BAND_FREQ_RANGES[draggingBand];
         const rawHz = xToHz(sx);
@@ -186,9 +144,7 @@ export function ProEqualizer({ mic, onSetGain, onSetFreq, onBatchEq }: ProEquali
       onBatchEq(flat);
       setBypassed(true);
     } else {
-      if (savedBeforeBypass) {
-        onBatchEq(savedBeforeBypass);
-      }
+      if (savedBeforeBypass) onBatchEq(savedBeforeBypass);
       setBypassed(false);
     }
   };
@@ -220,25 +176,26 @@ export function ProEqualizer({ mic, onSetGain, onSetFreq, onBatchEq }: ProEquali
   const dbTicks = [9, 6, 3, 0, -3, -6, -9];
 
   return (
-    <section className="card" aria-label="Égaliseur Paramétrique 10 Bandes">
-      <div className="card-header">
-        <div>
+    <section className="card eq-rack" aria-label="Égaliseur Paramétrique 10 Bandes">
+      {/* Sleek Console Toolbar */}
+      <div className="eq-toolbar">
+        <div className="row" style={{ gap: 10 }}>
           <h2 className="card-title">
-            <Sliders size={16} color="var(--accent-cyan)" aria-hidden="true" />
-            Égaliseur Paramétrique 10 Bandes — Studio SM7B
+            <Sliders size={14} color="var(--accent-copper)" aria-hidden="true" />
+            Parametric EQ · 10 Bandes
           </h2>
-          <p className="page-subtitle" style={{ fontSize: 12 }}>
-            Glisse les points directement sur la courbe (double-clic = 0 dB • Shift + glisser ou Fine-Tune pour déplacer la fréquence en Hz)
-          </p>
+          <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+            Glisser un point · Double-clic = 0 dB · Shift = Hz
+          </span>
         </div>
 
-        <div className="row">
+        <div className="row" style={{ gap: 6 }}>
           <button
             type="button"
-            className={`btn btn-sm ${showZones ? 'btn-primary' : ''}`}
+            className={`btn btn-sm ${showZones ? 'btn-amber' : ''}`}
             onClick={() => setShowZones((v) => !v)}
           >
-            {showZones ? <Eye size={14} /> : <EyeOff size={14} />}
+            {showZones ? <Eye size={13} /> : <EyeOff size={13} />}
             Zones SM7B
           </button>
           <button
@@ -248,52 +205,46 @@ export function ProEqualizer({ mic, onSetGain, onSetFreq, onBatchEq }: ProEquali
           >
             Fine-Tune Hz
           </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={handleAbSwitch}
-            title="Compare deux courbes EQ en un clic"
-          >
-            <ArrowLeftRight size={14} />
-            Compare {activeSlot === 'A' ? 'A → B' : 'B → A'}
+          <button type="button" className="btn btn-sm" onClick={handleAbSwitch}>
+            <ArrowLeftRight size={13} />
+            {activeSlot === 'A' ? 'A / B' : 'B / A'}
           </button>
           <button
             type="button"
             className={`btn btn-sm ${bypassed ? 'btn-danger' : ''}`}
             onClick={handleToggleBypass}
           >
-            {bypassed ? 'Bypass ACTIF (Cliquer pour réactiver)' : 'Bypass EQ'}
+            {bypassed ? 'Bypass ON' : 'Bypass'}
           </button>
           <button type="button" className="btn btn-sm" onClick={handleResetFlat}>
-            <RotateCcw size={14} />
+            <RotateCcw size={13} />
             Flat
           </button>
         </div>
       </div>
 
-      {/* Quick EQ curves bar */}
-      <div className="row" style={{ marginBottom: 12 }}>
-        <span style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <Sparkles size={13} color="var(--accent-amber)" aria-hidden="true" />
-          Courbes SM7B rapides :
-        </span>
-        {SM7B_EQ_CURVES.map((curve) => (
-          <button
-            key={curve.id}
-            type="button"
-            className="btn btn-sm"
-            onClick={() => {
-              setBypassed(false);
-              onBatchEq(curve.gains);
+      {/* Pro-Q Style Recessed Analyzer Graph */}
+      <div className="eq-canvas-wrap">
+        <div className="eq-readout-pill">
+          <span className="tabular" style={{ color: 'var(--text-primary)', fontWeight: 700 }}>
+            {selectedMeta.freq >= 1000
+              ? `${(selectedMeta.freq / 1000).toFixed(selectedMeta.freq % 1000 === 0 ? 0 : 1)} kHz`
+              : `${Math.round(selectedMeta.freq)} Hz`}
+          </span>
+          <span style={{ color: 'var(--line-strong)' }}>|</span>
+          <span
+            className="tabular"
+            style={{
+              color: selectedMeta.gain === 0 ? 'var(--text-secondary)' : 'var(--accent-copper)',
+              fontWeight: 700,
             }}
           >
-            {curve.label}
-          </button>
-        ))}
-      </div>
+            {selectedMeta.gain > 0 ? `+${selectedMeta.gain}` : selectedMeta.gain} dB
+          </span>
+          <span style={{ color: 'var(--line-strong)' }}>|</span>
+          <span style={{ color: 'var(--text-secondary)' }}>{selectedMeta.hint}</span>
+        </div>
 
-      {/* Interactive Parametric SVG Curve */}
-      <div className="eq-canvas-wrap">
         <svg
           ref={svgRef}
           viewBox={`0 0 ${SVG_W} ${SVG_H}`}
@@ -305,19 +256,26 @@ export function ProEqualizer({ mic, onSetGain, onSetFreq, onBatchEq }: ProEquali
           aria-label="Courbe de réponse de l'égaliseur 10 bandes"
         >
           <defs>
-            <linearGradient id="eqFillGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.34" />
-              <stop offset="50%" stopColor="#22d3ee" stopOpacity="0.06" />
-              <stop offset="100%" stopColor="#a855f7" stopOpacity="0.28" />
+            <linearGradient id="proEqFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#e8944c" stopOpacity="0.28" />
+              <stop offset="50%" stopColor="#e8944c" stopOpacity="0.03" />
+              <stop offset="100%" stopColor="#60a5fa" stopOpacity="0.22" />
             </linearGradient>
-            <linearGradient id="eqStrokeGrad" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#f59e0b" />
-              <stop offset="45%" stopColor="#22d3ee" />
-              <stop offset="100%" stopColor="#10b981" />
+            <linearGradient id="proEqLine" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#f4a261" />
+              <stop offset="55%" stopColor="#e8944c" />
+              <stop offset="100%" stopColor="#f3f4f6" />
             </linearGradient>
+            <filter id="softGlow" x="-10%" y="-20%" width="120%" height="140%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
           </defs>
 
-          {/* SM7B Acoustic Zone overlays */}
+          {/* Subtle SM7B Acoustic Zones */}
           {showZones &&
             SM7B_ZONES.map((z) => {
               const x1 = hzToX(z.from);
@@ -329,9 +287,10 @@ export function ProEqualizer({ mic, onSetGain, onSetFreq, onBatchEq }: ProEquali
                     x={(x1 + x2) / 2}
                     y={PAD_T + 12}
                     textAnchor="middle"
-                    fill="#94a3b8"
-                    fontSize="10"
-                    fontWeight="600"
+                    fill="#6b7280"
+                    fontSize="9"
+                    fontWeight="700"
+                    letterSpacing="0.08em"
                   >
                     {z.label}
                   </text>
@@ -339,7 +298,7 @@ export function ProEqualizer({ mic, onSetGain, onSetFreq, onBatchEq }: ProEquali
               );
             })}
 
-          {/* Horizontal dB grid */}
+          {/* Horizontal dB Grid */}
           {dbTicks.map((db) => {
             const y = dbToY(db);
             const isZero = db === 0;
@@ -350,16 +309,15 @@ export function ProEqualizer({ mic, onSetGain, onSetFreq, onBatchEq }: ProEquali
                   x2={SVG_W - PAD_R}
                   y1={y}
                   y2={y}
-                  stroke={isZero ? '#475569' : '#1e2636'}
-                  strokeWidth={isZero ? 1.4 : 1}
-                  strokeDasharray={isZero ? undefined : '3 3'}
+                  stroke={isZero ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.045)'}
+                  strokeWidth={isZero ? 1 : 1}
                 />
                 <text
                   x={PAD_L - 8}
                   y={y + 3.5}
                   textAnchor="end"
-                  fill={isZero ? '#e2e8f0' : '#7c8ca8'}
-                  fontSize="10"
+                  fill={isZero ? '#d1d5db' : '#525866'}
+                  fontSize="9.5"
                   fontFamily="var(--font-mono)"
                 >
                   {db > 0 ? `+${db}` : db}
@@ -368,19 +326,26 @@ export function ProEqualizer({ mic, onSetGain, onSetFreq, onBatchEq }: ProEquali
             );
           })}
 
-          {/* Vertical frequency grid */}
+          {/* Vertical Frequency Grid */}
           {gridTicks.map((hz) => {
             const x = hzToX(hz);
             const label = hz >= 1000 ? `${hz / 1000}k` : `${hz}`;
             return (
               <g key={hz}>
-                <line x1={x} x2={x} y1={PAD_T} y2={SVG_H - PAD_B} stroke="#1a2232" strokeWidth="1" />
+                <line
+                  x1={x}
+                  x2={x}
+                  y1={PAD_T}
+                  y2={SVG_H - PAD_B}
+                  stroke="rgba(255,255,255,0.045)"
+                  strokeWidth="1"
+                />
                 <text
                   x={x}
-                  y={SVG_H - 10}
+                  y={SVG_H - 9}
                   textAnchor="middle"
-                  fill="#7c8ca8"
-                  fontSize="10"
+                  fill="#525866"
+                  fontSize="9.5"
                   fontFamily="var(--font-mono)"
                 >
                   {label}
@@ -389,25 +354,26 @@ export function ProEqualizer({ mic, onSetGain, onSetFreq, onBatchEq }: ProEquali
             );
           })}
 
-          {/* Composite EQ curve fill & stroke */}
-          <path d={areaPath} fill="url(#eqFillGrad)" opacity={bypassed ? 0.2 : 1} />
+          {/* Composite EQ Fill + Glowing Spline */}
+          <path d={areaPath} fill="url(#proEqFill)" opacity={bypassed ? 0.15 : 1} />
           <path
             d={linePath}
             fill="none"
-            stroke="url(#eqStrokeGrad)"
-            strokeWidth="2.6"
+            stroke="url(#proEqLine)"
+            strokeWidth="2.2"
             strokeLinejoin="round"
-            opacity={bypassed ? 0.35 : 1}
+            filter="url(#softGlow)"
+            opacity={bypassed ? 0.3 : 1}
           />
 
-          {/* Draggable Band Control Points */}
+          {/* Interactive Band Nodes */}
           {bands.map((b) => {
             const cx = hzToX(b.freq);
             const cy = dbToY(b.gain);
             const isSelected = selectedBand === b.key;
             const isDragging = draggingBand === b.key;
             const dotColor =
-              b.gain > 0 ? '#22d3ee' : b.gain < 0 ? '#f59e0b' : '#cbd5e1';
+              b.gain > 0 ? '#e8944c' : b.gain < 0 ? '#60a5fa' : '#9ca3af';
 
             return (
               <g
@@ -421,22 +387,22 @@ export function ProEqualizer({ mic, onSetGain, onSetFreq, onBatchEq }: ProEquali
                 onDoubleClick={() => onSetGain(b.key, 0)}
               >
                 {isSelected && (
-                  <circle cx={cx} cy={cy} r={14} fill={dotColor} fillOpacity="0.2" />
+                  <circle cx={cx} cy={cy} r={13} fill={dotColor} fillOpacity="0.16" />
                 )}
                 <circle
                   cx={cx}
                   cy={cy}
-                  r={isDragging ? 8 : 6.5}
-                  fill="#090b10"
+                  r={isDragging ? 7.5 : 5.5}
+                  fill="#0a0b0d"
                   stroke={dotColor}
-                  strokeWidth={isSelected ? 3 : 2.2}
+                  strokeWidth={isSelected ? 2.6 : 2}
                 />
                 <text
                   x={cx}
-                  y={cy - 12}
+                  y={b.gain >= 0 ? cy - 11 : cy + 17}
                   textAnchor="middle"
-                  fill={isSelected ? '#f8fafc' : '#94a3b8'}
-                  fontSize="10"
+                  fill={isSelected ? '#f3f4f6' : '#8b92a1'}
+                  fontSize="9.5"
                   fontWeight="700"
                   fontFamily="var(--font-mono)"
                 >
@@ -448,29 +414,7 @@ export function ProEqualizer({ mic, onSetGain, onSetFreq, onBatchEq }: ProEquali
         </svg>
       </div>
 
-      {/* Selected band readout */}
-      <div
-        className="row"
-        style={{
-          marginTop: 10,
-          justifyContent: 'space-between',
-          padding: '8px 12px',
-          borderRadius: 8,
-          background: 'var(--bg-elevated)',
-          border: '1px solid var(--border-subtle)',
-          fontSize: 12,
-        }}
-      >
-        <span>
-          Bande sélectionnée : <strong>{selectedMeta.label}</strong> ({selectedMeta.freq} Hz) —{' '}
-          <span style={{ color: 'var(--accent-amber)' }}>{selectedMeta.hint}</span>
-        </span>
-        <span className="tabular" style={{ color: 'var(--accent-cyan)', fontWeight: 700 }}>
-          {selectedMeta.gain > 0 ? `+${selectedMeta.gain}` : selectedMeta.gain} dB
-        </span>
-      </div>
-
-      {/* 10 Vertical Fader Strips */}
+      {/* Seamless Docked 10-Band Hardware Fader Strip */}
       <div className="eq-strips">
         {bands.map((b) => {
           const range = BAND_FREQ_RANGES[b.key];
@@ -486,13 +430,13 @@ export function ProEqualizer({ mic, onSetGain, onSetFreq, onBatchEq }: ProEquali
                 style={{
                   color:
                     b.gain > 0
-                      ? 'var(--accent-cyan)'
+                      ? 'var(--accent-copper)'
                       : b.gain < 0
-                        ? 'var(--accent-amber)'
-                        : 'var(--text-secondary)',
+                        ? 'var(--accent-sky)'
+                        : 'var(--text-muted)',
                 }}
               >
-                {b.gain > 0 ? `+${b.gain}` : b.gain} dB
+                {b.gain > 0 ? `+${b.gain}` : b.gain}
               </span>
 
               <StudioSlider
@@ -502,7 +446,7 @@ export function ProEqualizer({ mic, onSetGain, onSetFreq, onBatchEq }: ProEquali
                 max={9}
                 step={1}
                 vertical
-                accentColor={b.gain < 0 ? '#f59e0b' : '#22d3ee'}
+                accentColor={b.gain < 0 ? '#60a5fa' : '#e8944c'}
                 displayValue={`${b.gain > 0 ? '+' : ''}${b.gain} dB`}
                 onChange={(val) => {
                   setSelectedBand(b.key);
@@ -528,7 +472,9 @@ export function ProEqualizer({ mic, onSetGain, onSetFreq, onBatchEq }: ProEquali
                 />
               ) : (
                 <span className="eq-strip-freq">
-                  {b.freq >= 1000 ? `${(b.freq / 1000).toFixed(b.freq % 1000 === 0 ? 0 : 1)}k` : `${Math.round(b.freq)}`}
+                  {b.freq >= 1000
+                    ? `${(b.freq / 1000).toFixed(b.freq % 1000 === 0 ? 0 : 1)}k`
+                    : `${Math.round(b.freq)}`}
                 </span>
               )}
             </div>

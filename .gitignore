@@ -9,3 +9,6 @@
 
 # Used by CI to make distributables
 /deployment
+
+# GoXLR Studio UI dependencies
+/studio-ui/node_modules/

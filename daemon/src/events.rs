@@ -114,9 +114,7 @@ pub async fn spawn_event_handler(
                         };
                     },
                     EventTriggers::OpenUi => {
-                        if let Err(error) = open::that(get_util_url(&state)) {
-                            warn!("Error Opening URL: {:?}", error);
-                        }
+                        open_studio_window(&get_util_url(&state));
                     },
                     EventTriggers::Activate => {
                         let activate = state.settings_handle.get_activate().await;
@@ -146,16 +144,12 @@ pub async fn spawn_event_handler(
 
                                         if let Err(error) = result {
                                             warn!("Error Executing command: {:?}, falling back", error);
-                                            if let Err(error) = open::that(url) {
-                                                warn!("Error Opening URL: {:?}", error);
-                                            }
+                                            open_studio_window(&url);
                                         }
                                     }
                                 },
                                 None => {
-                                    if let Err(error) = open::that(url) {
-                                        warn!("Error Opening URL: {:?}", error);
-                                    }
+                                    open_studio_window(&url);
                                 }
                             }
                         }
@@ -210,4 +204,40 @@ fn get_util_url(state: &DaemonState) -> String {
     }
 
     format!("http://{}:{}/", host, state.http_settings.port)
+}
+
+fn open_studio_window(url: &str) {
+    #[cfg(windows)]
+    {
+        let candidates = [
+            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        ];
+
+        for browser in candidates {
+            if std::path::Path::new(browser).exists() {
+                let mut cmd = Command::new(browser);
+                cmd.arg(format!("--app={url}"))
+                    .arg("--window-size=1440,900")
+                    .arg("--class=GoXLRStudio");
+
+                if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+                    let profile_dir = std::path::PathBuf::from(local_app_data)
+                        .join("GoXLR-Studio")
+                        .join("webview-profile");
+                    cmd.arg(format!("--user-data-dir={}", profile_dir.display()));
+                }
+
+                if cmd.stdout(Stdio::null()).stderr(Stdio::null()).spawn().is_ok() {
+                    return;
+                }
+            }
+        }
+    }
+
+    if let Err(error) = open::that(url) {
+        warn!("Error Opening URL: {:?}", error);
+    }
 }

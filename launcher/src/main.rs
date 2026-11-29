@@ -22,10 +22,26 @@ async fn main() -> Result<()> {
     // First thing to do, is check to see if the Daemon is running..
     if !is_daemon_running() {
         launch_daemon()?;
+        // Wait briefly for the daemon's HTTP server on 127.0.0.1:14564 to come online
+        for _ in 0..40 {
+            if std::net::TcpStream::connect("127.0.0.1:14564").is_ok() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(120));
+        }
     }
 
-    open_ui().await?;
-    Ok(())
+    #[cfg(windows)]
+    {
+        open_studio_window_local("http://127.0.0.1:14564/");
+        return Ok(());
+    }
+
+    #[cfg(not(windows))]
+    {
+        open_ui().await?;
+        Ok(())
+    }
 }
 
 async fn get_connection() -> Result<LocalSocketStream> {
@@ -88,12 +104,10 @@ fn is_daemon_running() -> bool {
 
 #[cfg(windows)]
 fn launch_daemon() -> Result<()> {
-    use std::process::{Command, Stdio, exit};
+    use std::process::{Command, Stdio};
 
-    // Ok, try a simple spawn and exit..
     if let Some(path) = locate_daemon_binary() {
         let mut command = Command::new(&path);
-        command.arg("--start-ui");
         command.stdin(Stdio::null());
         command.stdout(Stdio::null());
         command.stderr(Stdio::null());
@@ -103,10 +117,48 @@ fn launch_daemon() -> Result<()> {
         }
 
         command.spawn().expect("Unable to Launch Child Process");
-        exit(0);
+        return Ok(());
     }
 
     bail!("Unable to Locate GoXLR Daemon Binary");
+}
+
+#[cfg(windows)]
+fn open_studio_window_local(url: &str) {
+    use std::process::{Command, Stdio};
+
+    let candidates = [
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    ];
+
+    for browser in candidates {
+        if std::path::Path::new(browser).exists() {
+            let mut cmd = Command::new(browser);
+            cmd.arg(format!("--app={url}"))
+                .arg("--window-size=1440,900")
+                .arg("--class=GoXLRStudio");
+
+            if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+                let profile_dir = PathBuf::from(local_app_data)
+                    .join("GoXLR-Studio")
+                    .join("webview-profile");
+                cmd.arg(format!("--user-data-dir={}", profile_dir.display()));
+            }
+
+            if cmd.stdout(Stdio::null()).stderr(Stdio::null()).spawn().is_ok() {
+                return;
+            }
+        }
+    }
+
+    let _ = Command::new("cmd")
+        .args(["/C", "start", "", url])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
 }
 
 async fn open_ui() -> Result<()> {

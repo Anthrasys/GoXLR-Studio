@@ -33,38 +33,38 @@ export interface Sm7bPreset {
 export const SM7B_PRESETS: Sm7bPreset[] = [
   {
     id: 'ma-voix-goat',
-    name: 'Ma Voix SM7B (Calibré)',
+    name: 'Ma Voix SM7B (Calibré Clean)',
     shortName: '★ Ma Voix SM7B',
     hero: true,
-    summary: 'Calibré sur tes 6 audios + ton ancien Default (2) (F0 104 Hz) : Gain 60 dB, -4 dB @ 250 Hz, +4 dB @ 2–4 kHz, Gate -44 dB / 70%, Comp -22 dB (+9 dB).',
-    gainDb: 60,
+    summary: 'Calibré clean sur ta voix (F0 104 Hz) sans saturation : Gain 56 dB, de-mud -3 dB @ 250 Hz, présence douce +1/+2 dB @ 2–4 kHz, Gate -48 dB, Comp -18 dB (+4 dB).',
+    gainDb: 56,
     gate: {
       enabled: true,
-      threshold: -44,
-      attenuation: 70,
+      threshold: -48,
+      attenuation: 75,
       attackIdx: 0,   // 10ms
-      releaseIdx: 19, // 200ms
+      releaseIdx: 20, // 250ms
     },
     eq: {
       Equalizer31Hz: -9,
       Equalizer63Hz: -5,
       Equalizer125Hz: -1,
-      Equalizer250Hz: -4,
-      Equalizer500Hz: -3,
+      Equalizer250Hz: -3,
+      Equalizer500Hz: -2,
       Equalizer1KHz: 0,
-      Equalizer2KHz: 4,
-      Equalizer4KHz: 4,
-      Equalizer8KHz: 2,
-      Equalizer16KHz: 1,
+      Equalizer2KHz: 1,
+      Equalizer4KHz: 2,
+      Equalizer8KHz: 1,
+      Equalizer16KHz: 0,
     },
     compressor: {
-      threshold: -22,
+      threshold: -18,
       ratioIdx: 8,    // 3.2:1
-      attackIdx: 3,   // 4ms
-      releaseIdx: 9,  // 100ms
-      makeupGain: 9,
+      attackIdx: 5,   // 6ms
+      releaseIdx: 10, // 115ms
+      makeupGain: 4,
     },
-    deesser: 32,
+    deesser: 28,
   },
   {
     id: 'gaming-discord',
